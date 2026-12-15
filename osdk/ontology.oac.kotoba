@@ -1,0 +1,122 @@
+; Pure Kotoba S-form Companion Ontology for cloud-itonami/app-itonami-cloud-itonami-isic-6629
+; Conforms to kotoba/oac/v1 S-form (zero EDN reader tags, Data != Authority).
+; Primary executable OSDK SSOT: osdk/ontology.mts + osdk/runtime.mts
+
+(ontology cloud.itonami.insuranceauxiliaryclaims.ontology
+  (:version 1)
+  (:schema-version "kotoba/oac/v1")
+  (:status :active-companion)
+  (:as-of "2026-12-15")
+  (:authority "cloud-itonami/app-itonami-cloud-itonami-isic-6629")
+  (:iri-base "https://itonami.cloud/ns/insurance-auxiliary-claims#")
+
+  (class :insurance-auxiliary-claims/ClaimsCase
+    (:extends [:kotoba/Resource])
+    (:implements [:insurance-auxiliary-claims/DomainGovernedArtifact])
+    (:primary-key :insurance-auxiliary-claims/entityId)
+    (:required [:insurance-auxiliary-claims/entityId :insurance-auxiliary-claims/caseReference :insurance-auxiliary-claims/claimAmount :insurance-auxiliary-claims/policyNumber :insurance-auxiliary-claims/incidentDate :insurance-auxiliary-claims/status :insurance-auxiliary-claims/llmDraftComplete])
+    (:invariant "A claims case may only transition to triage status when the ClaimsIntakeGate kernel validates policy coverage and incident date within the p")
+    (:meaning "governor"))
+
+  (class :insurance-auxiliary-claims/GeneralAverageAdjustment
+    (:extends [:kotoba/Resource])
+    (:implements [:insurance-auxiliary-claims/DomainGovernedArtifact])
+    (:primary-key :insurance-auxiliary-claims/entityId)
+    (:required [:insurance-auxiliary-claims/entityId :insurance-auxiliary-claims/adjustmentReference :insurance-auxiliary-claims/vesselName :insurance-auxiliary-claims/voyageId :insurance-auxiliary-claims/totalLossValue :insurance-auxiliary-claims/apportionmentRatio :insurance-auxiliary-claims/adjustmentDate])
+    (:invariant "The sum of all apportionmentRatio values across cargo interests in a single GeneralAverageAdjustment must equal 1.0 (±0.0001 tolerance).")
+    (:meaning "kernel"))
+
+  (class :insurance-auxiliary-claims/GovernorDirective
+    (:extends [:kotoba/Resource])
+    (:implements [:insurance-auxiliary-claims/DomainGovernedArtifact])
+    (:primary-key :insurance-auxiliary-claims/entityId)
+    (:required [:insurance-auxiliary-claims/entityId :insurance-auxiliary-claims/directiveId :insurance-auxiliary-claims/directiveType :insurance-auxiliary-claims/issuedBy :insurance-auxiliary-claims/issuedAt :insurance-auxiliary-claims/scope :insurance-auxiliary-claims/active])
+    (:invariant "Every ClaimsCase with governorApprovalRequired=true must have at least one active GovernorDirective before settlement; the loop blocks until")
+    (:meaning "governor"))
+
+  (class :insurance-auxiliary-claims/OperatorProfile
+    (:extends [:kotoba/Resource])
+    (:implements [:insurance-auxiliary-claims/DomainGovernedArtifact])
+    (:primary-key :insurance-auxiliary-claims/entityId)
+    (:required [:insurance-auxiliary-claims/entityId :insurance-auxiliary-claims/operatorId :insurance-auxiliary-claims/licenseNumber :insurance-auxiliary-claims/jurisdiction :insurance-auxiliary-claims/deploymentRegion :insurance-auxiliary-claims/registeredAt :insurance-auxiliary-claims/compliant])
+    (:invariant "AuditLedgerEntry.chainIndex values must form a contiguous, strictly increasing sequence with no gaps; payloadHash must match the canonical s")
+    (:meaning "invariant"))
+
+  (class :insurance-auxiliary-claims/AuditLedgerEntry
+    (:extends [:kotoba/Resource])
+    (:implements [:insurance-auxiliary-claims/DomainGovernedArtifact])
+    (:primary-key :insurance-auxiliary-claims/entityId)
+    (:required [:insurance-auxiliary-claims/entityId :insurance-auxiliary-claims/entryId :insurance-auxiliary-claims/eventType :insurance-auxiliary-claims/occurredAt :insurance-auxiliary-claims/payloadHash :insurance-auxiliary-claims/supervised :insurance-auxiliary-claims/chainIndex])
+    (:invariant "A SuperstepCheckpoint marked interrupted=true must be replayable from the last non-interrupted checkpoint without loss of state consistency.")
+    (:meaning "kernel"))
+
+  (class :insurance-auxiliary-claims/SuperstepCheckpoint
+    (:extends [:kotoba/Resource])
+    (:implements [:insurance-auxiliary-claims/DomainGovernedArtifact])
+    (:primary-key :insurance-auxiliary-claims/entityId)
+    (:required [:insurance-auxiliary-claims/entityId :insurance-auxiliary-claims/checkpointId :insurance-auxiliary-claims/graphState :insurance-auxiliary-claims/superstepIndex :insurance-auxiliary-claims/interrupted :insurance-auxiliary-claims/storageBackend :insurance-auxiliary-claims/capturedAt])
+    (:invariant "Data != Authority; requires VALIDATE_ONLY before execution.")
+    (:meaning "A Datomic or in-memory checkpoint of the langgraph-clj StateGraph runtime at a given superstep boundary."))
+
+  (relation :insurance-auxiliary-claims/caseGovernedByDirective
+    (:from :insurance-auxiliary-claims/ClaimsCase)
+    (:to :insurance-auxiliary-claims/GovernorDirective)
+    (:foreign-key :insurance-auxiliary-claims/entityId))
+
+  (relation :insurance-auxiliary-claims/adjustmentApportionedToVoyage
+    (:from :insurance-auxiliary-claims/GeneralAverageAdjustment)
+    (:to :insurance-auxiliary-claims/ClaimsCase)
+    (:foreign-key :insurance-auxiliary-claims/entityId))
+
+  (relation :insurance-auxiliary-claims/operatorDeploysActor
+    (:from :insurance-auxiliary-claims/OperatorProfile)
+    (:to :insurance-auxiliary-claims/ClaimsCase)
+    (:foreign-key :insurance-auxiliary-claims/entityId))
+
+  (relation :insurance-auxiliary-claims/ledgerRecordsCheckpoint
+    (:from :insurance-auxiliary-claims/AuditLedgerEntry)
+    (:to :insurance-auxiliary-claims/SuperstepCheckpoint)
+    (:foreign-key :insurance-auxiliary-claims/entityId))
+
+  (relation :insurance-auxiliary-claims/directiveAuditedInLedger
+    (:from :insurance-auxiliary-claims/GovernorDirective)
+    (:to :insurance-auxiliary-claims/AuditLedgerEntry)
+    (:foreign-key :insurance-auxiliary-claims/entityId))
+
+  (action :insurance-auxiliary-claims/intake-claims-case
+    (:target :insurance-auxiliary-claims/ClaimsCase)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Create a new claims case from raw intake data, triggering Claims-LLM normalization and drafting."))
+
+  (action :insurance-auxiliary-claims/approve-governor-directive
+    (:target :insurance-auxiliary-claims/GovernorDirective)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Activate a pending governor directive to approve or halt actor operations within scope."))
+
+  (action :insurance-auxiliary-claims/compute-ga-apportionment
+    (:target :insurance-auxiliary-claims/GeneralAverageAdjustment)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Run the apportionment_mismatch WASM kernel to calculate cargo interest shares for a general-average adjustment."))
+
+  (action :insurance-auxiliary-claims/register-operator-profile
+    (:target :insurance-auxiliary-claims/OperatorProfile)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Onboard a new licensed operator with jurisdiction and compliance verification."))
+
+  (action :insurance-auxiliary-claims/append-audit-ledger-entry
+    (:target :insurance-auxiliary-claims/AuditLedgerEntry)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Record an immutable, hash-chained audit entry for any state transition or governor decision."))
+
+  (action :insurance-auxiliary-claims/capture-superstep-checkpoint
+    (:target :insurance-auxiliary-claims/SuperstepCheckpoint)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Snapshot the langgraph-clj StateGraph state at a superstep boundary for recovery or audit."))
+
+)
